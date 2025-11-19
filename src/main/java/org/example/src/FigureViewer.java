@@ -476,21 +476,22 @@ public class FigureViewer extends JFrame {
     }
 
     private void startThread(){
-        // Останавливаем все работающие потоки
-        stopAllThreads();
-
         clickCount = (clickCount + 1) % 3;
 
         switch (clickCount) {
             case 1:
+                // Первое нажатие - запускаем только первый поток
                 startThread1();
                 threadLabel.setText("Thread 1 active");
                 break;
             case 2:
+                // Второе нажатие - добавляем второй поток (первый продолжает работать)
                 startThread2();
-                threadLabel.setText("Thread 2 active");
+                threadLabel.setText("Thread 1 and 2 active");
                 break;
             case 0:
+                // Третье нажатие - останавливаем все потоки
+                stopAllThreads();
                 threadLabel.setText("Thread stop");
                 break;
         }
@@ -504,6 +505,16 @@ public class FigureViewer extends JFrame {
         if (thread2 != null && thread2.isAlive()) {
             thread2.stopDrawing();
         }
+        
+        // Ждем немного, чтобы потоки успели завершиться и очистить свои фигуры
+        try {
+            Thread.sleep(50);
+        } catch (InterruptedException e) {
+            e.printStackTrace();
+        }
+        
+        // Финальная очистка панели на всякий случай
+        drawingThreadPanel.clearFigures();
     }
 
     private void startThread1() {
@@ -517,7 +528,7 @@ public class FigureViewer extends JFrame {
 
         if (circle != null) {
             circle.setColor(Color.RED);
-            thread1 = new DrawingThread(drawingThreadPanel, circle, 10, 70);
+            thread1 = new DrawingThread(drawingThreadPanel, circle, 1, 50);
             thread1.start();
         }
 
@@ -535,7 +546,7 @@ public class FigureViewer extends JFrame {
 
         if (rectangle != null) {
             rectangle.setColor(Color.BLUE);
-            thread2 = new DrawingThread(drawingThreadPanel, rectangle, 6, 120);
+            thread2 = new DrawingThread(drawingThreadPanel, rectangle, 1, 150);
             thread2.start();
         }
     }
