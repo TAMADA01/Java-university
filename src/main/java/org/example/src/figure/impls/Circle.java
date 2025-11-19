@@ -34,6 +34,10 @@ public class Circle extends Figure {
     public double getPerimeter() {
         return 2 * _radius * Math.PI;
     }
+    
+    public double getRadius() {
+        return _radius;
+    }
 
     @Override
     public String toString() {
@@ -48,6 +52,16 @@ public class Circle extends Figure {
         }
         g.fillOval(0, 0, (int) _radius, (int)_radius);
         g.setColor(originalColor);
+    }
+
+    @Override
+    public double getBoundingWidth() {
+        return _radius;
+    }
+
+    @Override
+    public double getBoundingHeight() {
+        return _radius;
     }
 
     public String serializeToString() {

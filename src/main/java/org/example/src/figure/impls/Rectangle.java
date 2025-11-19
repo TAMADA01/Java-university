@@ -47,6 +47,14 @@ public class Rectangle extends Figure {
     public double getPerimeter() {
         return (_sideA + _sideB) * 2;
     }
+    
+    public double getSideA() {
+        return _sideA;
+    }
+    
+    public double getSideB() {
+        return _sideB;
+    }
 
     @Override
     public String toString() {
@@ -61,6 +69,16 @@ public class Rectangle extends Figure {
         }
         g.fillRect(0, 0, (int) _sideA, (int)_sideB);
         g.setColor(originalColor);
+    }
+
+    @Override
+    public double getBoundingWidth() {
+        return _sideA;
+    }
+
+    @Override
+    public double getBoundingHeight() {
+        return _sideB;
     }
 
     @Override

@@ -260,15 +260,26 @@ public class FigureViewer extends JFrame {
             g.setColor(color);
 
             // Рисуем фигуру с учетом поворота
+            Graphics2D g2d = (Graphics2D) g;
+            
+            // Вычисляем центр фигуры
+            double centerX = selectedFigure.getBoundingWidth() / 2.0;
+            double centerY = selectedFigure.getBoundingHeight() / 2.0;
+            
             if (rotation) {
-                Graphics2D g2d = (Graphics2D) g;
-                g2d.translate(x, y);
+                // Перемещаемся в точку (x + centerX, y + centerY) - центр фигуры
+                g2d.translate(x + centerX, y + centerY);
+                // Поворачиваем вокруг центра
                 g2d.rotate(Math.toRadians(90));
+                // Смещаемся обратно, чтобы фигура рисовалась от центра
+                g2d.translate(-centerX, -centerY);
+                // Рисуем фигуру
                 selectedFigure.draw(g2d);
+                // Откатываем все трансформации
+                g2d.translate(centerX, centerY);
                 g2d.rotate(-Math.toRadians(90));
-                g2d.translate(-x, -y);
+                g2d.translate(-x - centerX, -y - centerY);
             } else {
-                Graphics2D g2d = (Graphics2D) g;
                 g2d.translate(x, y);
                 selectedFigure.draw(g2d);
                 g2d.translate(-x, -y);

@@ -35,4 +35,8 @@ public abstract class Figure implements IArea, IPerimeter, Comparable<Figure>, S
     }
 
     public abstract void draw(Graphics g);
+    
+    // Методы для получения размеров bounding box (для поворота)
+    public abstract double getBoundingWidth();
+    public abstract double getBoundingHeight();
 }

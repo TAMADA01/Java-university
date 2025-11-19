@@ -54,6 +54,18 @@ public class Triangle extends Figure {
     public double getPerimeter() {
         return _sideA + _sideB + _sideC;
     }
+    
+    public double getSideA() {
+        return _sideA;
+    }
+    
+    public double getSideB() {
+        return _sideB;
+    }
+    
+    public double getSideC() {
+        return _sideC;
+    }
 
     @Override
     public String toString() {
@@ -89,6 +101,19 @@ public class Triangle extends Figure {
 
         g.fillPolygon(xPoints, yPoints, 3);
         g.setColor(originalColor);
+    }
+
+    @Override
+    public double getBoundingWidth() {
+        return _sideC;
+    }
+
+    @Override
+    public double getBoundingHeight() {
+        // Вычисляем высоту треугольника
+        double cosA = (_sideB * _sideB + _sideC * _sideC - _sideA * _sideA) / (2 * _sideB * _sideC);
+        double sinA = Math.sqrt(1 - cosA * cosA);
+        return _sideB * sinA;
     }
 
     @Override
