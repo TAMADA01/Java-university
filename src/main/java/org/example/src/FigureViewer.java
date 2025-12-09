@@ -13,6 +13,10 @@ import javax.swing.*;
 import javax.swing.filechooser.FileFilter;
 import java.awt.*;
 import java.io.*;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,20 +40,26 @@ public class FigureViewer extends JFrame {
     private JButton exitButton;
     private JButton threadButton;
     private JLabel threadLabel;
+    private JButton figureInfoButton;
 
     private JCheckBox getAllCheckBox;
+    
+    // Поля для Figure Info функционала
+    private JTextField figureNameField;
+    private JTextArea figureInfoArea;
 
-    private int clickCount = 0;;
+    private int clickCount = 0;
 
     private DrawingThread thread1;
     private DrawingThread thread2;
 
     private final String _default_path = "C:/Alex/Programming/University/Java/oop/MavenOOP/";
+    private static final String SERVER_URL = "http://localhost:8080/figure-info";
 
     public FigureViewer() {
         super("Просмотр геометрических фигур");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setSize(900, 600);
+        setSize(1000, 650);
         setLocationRelativeTo(null);
 
         initializeComponents();
@@ -113,10 +123,19 @@ public class FigureViewer extends JFrame {
         saveDBButton = new JButton("Save DB");
         threadButton = new JButton("Start Thread");
         exitButton = new JButton("Exit");
+        figureInfoButton = new JButton("Figure Info");
 
         threadLabel = new JLabel("Thread stop");
 
         getAllCheckBox = new JCheckBox("Загружать все фигуры");
+        
+        // Инициализация полей для Figure Info
+        figureNameField = new JTextField(15);
+        figureInfoArea = new JTextArea(8, 30);
+        figureInfoArea.setEditable(false);
+        figureInfoArea.setLineWrap(true);
+        figureInfoArea.setWrapStyleWord(true);
+        figureInfoArea.setFont(new Font("Monospaced", Font.PLAIN, 11));
 
         // Обработчики событий
         openButton.addActionListener(e -> openFile());
@@ -127,6 +146,10 @@ public class FigureViewer extends JFrame {
         saveDBButton.addActionListener(e -> saveDB());
         exitButton.addActionListener(e -> System.exit(0));
         threadButton.addActionListener(e -> startThread());
+        figureInfoButton.addActionListener(e -> getFigureInfoFromServer());
+        
+        // Обработка Enter в поле имени фигуры
+        figureNameField.addActionListener(e -> getFigureInfoFromServer());
 
         // Создаем панель для рисования
         drawingPanel = new JPanel() {
@@ -136,7 +159,7 @@ public class FigureViewer extends JFrame {
                 drawFigure(g);
             }
         };
-        drawingPanel.setPreferredSize(new Dimension(600, 300));
+        drawingPanel.setPreferredSize(new Dimension(600, 500));
         drawingPanel.setBorder(BorderFactory.createLineBorder(Color.BLACK));
 
         drawingThreadPanel = new DrawingPanel();
@@ -169,73 +192,138 @@ public class FigureViewer extends JFrame {
     private void setupLayout() {
         // Главный контейнер - BorderLayout
         setLayout(new BorderLayout(5, 5));
+        setSize(1400, 800);
 
-        // Верхняя панель - несколько панелей для организации элементов
-        JPanel topPanel = new JPanel(new BorderLayout(5, 5));
-        topPanel.setBorder(BorderFactory.createEmptyBorder(5, 5, 5, 5));
+        // Верхняя панель - кнопки управления файлами
+        JPanel topPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 5));
+        topPanel.setBorder(BorderFactory.createTitledBorder("Управление файлами"));
+        topPanel.add(openButton);
+        topPanel.add(clearButton);
+        topPanel.add(openJsonButton);
+        topPanel.add(saveJsonButton);
+        topPanel.add(openDBButton);
+        topPanel.add(saveDBButton);
+        topPanel.add(getAllCheckBox);
+        topPanel.add(exitButton);
 
-        // Панель для кнопок Open и Close
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        buttonPanel.add(openButton);
-        buttonPanel.add(clearButton);
-        buttonPanel.add(openJsonButton);
-        buttonPanel.add(saveJsonButton);
-        buttonPanel.add(openDBButton);
-        buttonPanel.add(saveDBButton);
-        buttonPanel.add(getAllCheckBox);
-        buttonPanel.add(threadButton);
-        buttonPanel.add(threadLabel);
-
-        JPanel drawButtonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
-
-        drawButtonPanel.add(new JLabel("X:"));
-        drawButtonPanel.add(xField);
-        drawButtonPanel.add(new JLabel("Y:"));
-        drawButtonPanel.add(yField);
-        drawButtonPanel.add(new JLabel("Color:"));
-        drawButtonPanel.add(colorComboBox);
-        drawButtonPanel.add(rotationCheckBox);
-
-        topPanel.add(buttonPanel, BorderLayout.NORTH);
-        topPanel.add(drawButtonPanel, BorderLayout.SOUTH);
-
-        // Центральная панель - используем GridLayout
-        JPanel centerPanel = new JPanel(new GridLayout(2, 1, 5, 5)); // 2 строки, 1 столбец
+        // Центральная панель - разделена на левую и правую части
+        JPanel centerPanel = new JPanel(new BorderLayout(10, 10));
         centerPanel.setBorder(BorderFactory.createEmptyBorder(5, 5, 5, 5));
 
-        // Верхняя панель - комбобокс с фигурами
+        // Левая часть - просмотр фигур
+        JPanel leftPanel = new JPanel(new BorderLayout(5, 5));
+        leftPanel.setBorder(BorderFactory.createTitledBorder("Просмотр фигур"));
+        
+        // Панель настроек рисования
+        JPanel drawControlsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 5));
+        drawControlsPanel.add(new JLabel("X:"));
+        drawControlsPanel.add(xField);
+        drawControlsPanel.add(new JLabel("Y:"));
+        drawControlsPanel.add(yField);
+        drawControlsPanel.add(new JLabel("Color:"));
+        drawControlsPanel.add(colorComboBox);
+        drawControlsPanel.add(rotationCheckBox);
+        
+        // Комбобокс фигур
+        JPanel comboPanel = new JPanel(new BorderLayout());
+        comboPanel.setBorder(BorderFactory.createTitledBorder("Список фигур"));
+        comboPanel.add(new JScrollPane(figureComboBox), BorderLayout.CENTER);
+        
+        // Панель рисования
+        JPanel drawingContainer = new JPanel(new BorderLayout());
+        drawingContainer.setBorder(BorderFactory.createTitledBorder("Визуализация"));
+        drawingContainer.add(drawingPanel, BorderLayout.CENTER);
+        
+        leftPanel.add(comboPanel, BorderLayout.NORTH);
+        leftPanel.add(drawControlsPanel, BorderLayout.CENTER);
+        leftPanel.add(drawingContainer, BorderLayout.SOUTH);
 
-
-        // Нижняя панель - область рисования
-        JPanel drawingContainerPanel = new JPanel(new BorderLayout());
-        drawingContainerPanel.setBorder(BorderFactory.createTitledBorder("Просмотр фигуры"));
-
-        drawingContainerPanel.add(new JScrollPane(figureComboBox), BorderLayout.CENTER);
-        drawingContainerPanel.add(drawingPanel, BorderLayout.EAST);
-
-        // Нижняя панель - область рисования
-        JPanel drawingThreadContainerPanel = new JPanel(new BorderLayout());
-        drawingThreadContainerPanel.setBorder(BorderFactory.createTitledBorder("Просмотр фигуры в потоке"));
-        drawingThreadContainerPanel.add(drawingThreadPanel, BorderLayout.WEST);
-
-        // Добавляем обе панели в центральную панель с GridLayout
-//        centerPanel.add(comboBoxPanel);
-        centerPanel.add(drawingContainerPanel);
-        centerPanel.add(drawingThreadContainerPanel);
-
-        // Нижняя панель - BorderLayout для кнопки Exit (справа)
-        JPanel bottomPanel = new JPanel(new BorderLayout());
-        bottomPanel.setBorder(BorderFactory.createEmptyBorder(5, 5, 5, 5));
-
-        JPanel exitPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        exitPanel.add(exitButton);
-        bottomPanel.add(exitPanel, BorderLayout.EAST);
+        // Правая часть - разделена на верх (потоки) и низ (поиск)
+        JPanel rightPanel = new JPanel(new BorderLayout(5, 5));
+        
+        // Верхняя правая часть - демонстрация потоков
+        JPanel threadsPanel = new JPanel(new BorderLayout(5, 5));
+        threadsPanel.setBorder(BorderFactory.createTitledBorder("Демонстрация потоков"));
+        
+        // Панель управления потоками
+        JPanel threadControlPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 5));
+        threadControlPanel.add(threadButton);
+        threadControlPanel.add(threadLabel);
+        
+        // Информационная панель о потоках
+        JPanel threadInfoPanel = new JPanel();
+        threadInfoPanel.setLayout(new BoxLayout(threadInfoPanel, BoxLayout.Y_AXIS));
+        
+        // Панель анимации потоков
+        JPanel threadVisualPanel = new JPanel(new BorderLayout());
+        threadVisualPanel.add(drawingThreadPanel, BorderLayout.CENTER);
+        
+        JPanel threadTopSection = new JPanel(new BorderLayout(5, 5));
+        threadTopSection.add(threadControlPanel, BorderLayout.NORTH);
+        threadTopSection.add(threadInfoPanel, BorderLayout.CENTER);
+        
+        threadsPanel.add(threadTopSection, BorderLayout.NORTH);
+        threadsPanel.add(threadVisualPanel, BorderLayout.CENTER);
+        
+        // Нижняя правая часть - поиск фигуры
+        JPanel searchPanel = new JPanel(new BorderLayout(5, 5));
+        searchPanel.setBorder(BorderFactory.createTitledBorder("Поиск фигуры"));
+        
+        // Панель ввода для поиска
+        JPanel searchInputPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 5));
+        searchInputPanel.add(new JLabel("Figure name:"));
+        searchInputPanel.add(figureNameField);
+        searchInputPanel.add(figureInfoButton);
+        
+        // Панель примеров
+        JPanel examplesPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 5));
+        examplesPanel.setBorder(BorderFactory.createTitledBorder("Примеры"));
+        String[] examples = {"Circle 1", "Draw Circle", "Rect 1", "Draw rect", "Triangle 1", "Draw Triangle 1"};
+        for (String example : examples) {
+            JButton exampleBtn = new JButton(example);
+            exampleBtn.setFont(new Font("Arial", Font.PLAIN, 10));
+            exampleBtn.addActionListener(e -> {
+                figureNameField.setText(example);
+                figureNameField.requestFocus();
+            });
+            examplesPanel.add(exampleBtn);
+        }
+        
+        // Область результата поиска
+        JPanel resultPanel = new JPanel(new BorderLayout());
+        resultPanel.setBorder(BorderFactory.createTitledBorder("Результат"));
+        JScrollPane scrollPane = new JScrollPane(figureInfoArea);
+        scrollPane.setPreferredSize(new Dimension(400, 200));
+        resultPanel.add(scrollPane, BorderLayout.CENTER);
+        
+        // Информация о сервере
+        JPanel serverInfoPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        JLabel urlLabel = new JLabel("Server: " + SERVER_URL);
+        urlLabel.setFont(new Font("Monospaced", Font.PLAIN, 9));
+        urlLabel.setForeground(Color.GRAY);
+        serverInfoPanel.add(urlLabel);
+        
+        JPanel searchTopSection = new JPanel(new BorderLayout(5, 5));
+        searchTopSection.add(searchInputPanel, BorderLayout.NORTH);
+        searchTopSection.add(examplesPanel, BorderLayout.CENTER);
+        
+        searchPanel.add(searchTopSection, BorderLayout.NORTH);
+        searchPanel.add(resultPanel, BorderLayout.CENTER);
+        searchPanel.add(serverInfoPanel, BorderLayout.SOUTH);
+        
+        // Разделяем правую панель на верх и низ
+        rightPanel.add(threadsPanel, BorderLayout.CENTER);
+        rightPanel.add(searchPanel, BorderLayout.SOUTH);
+        
+        // Разделяем центральную панель на левую и правую
+        centerPanel.add(leftPanel, BorderLayout.WEST);
+        centerPanel.add(rightPanel, BorderLayout.CENTER);
 
         // Добавляем все панели в главное окно
         add(topPanel, BorderLayout.NORTH);
         add(centerPanel, BorderLayout.CENTER);
-        add(bottomPanel, BorderLayout.SOUTH);
     }
+    
 
     private void drawSelectedFigure() {
         drawingPanel.repaint();
@@ -481,12 +569,28 @@ public class FigureViewer extends JFrame {
         switch (clickCount) {
             case 1:
                 // Первое нажатие - запускаем только первый поток
-                startThread1();
+                Figure fig = null;
+                try {
+                    fig = new Circle("1", 100);
+                } catch (NegativeException e) {
+                    throw new RuntimeException(e);
+                }
+                fig.setColor(Color.MAGENTA);
+                thread1 = new DrawingThread(drawingThreadPanel, fig, 4, 110, 50, 2);
+                thread1.start();
                 threadLabel.setText("Thread 1 active");
                 break;
             case 2:
                 // Второе нажатие - добавляем второй поток (первый продолжает работать)
-                startThread2();
+                Figure fig2 = null;
+                try {
+                    fig2 = new Rectangle("2", 130, 50);
+                } catch (NegativeException e) {
+                    throw new RuntimeException(e);
+                }
+                fig2.setColor(Color.CYAN);
+                thread2 = new DrawingThread(drawingThreadPanel, fig2,2, 200, 70, 5);
+                thread2.start();
                 threadLabel.setText("Thread 1 and 2 active");
                 break;
             case 0:
@@ -517,40 +621,6 @@ public class FigureViewer extends JFrame {
         drawingThreadPanel.clearFigures();
     }
 
-    private void startThread1() {
-        // Создаем красные круги для первого потока
-        Circle circle = null;
-        try {
-            circle = new Circle("TEST_CIRCLE", 40);
-        } catch (NegativeException e) {
-            throw new RuntimeException(e);
-        }
-
-        if (circle != null) {
-            circle.setColor(Color.RED);
-            thread1 = new DrawingThread(drawingThreadPanel, circle, 1, 50);
-            thread1.start();
-        }
-
-    }
-
-    private void startThread2() {
-        // Создаем синие прямоугольники для второго потока
-        Rectangle rectangle = null;
-        try {
-            rectangle = new Rectangle("Test",100, 30);
-
-        } catch (NegativeException e) {
-            throw new RuntimeException(e);
-        }
-
-        if (rectangle != null) {
-            rectangle.setColor(Color.BLUE);
-            thread2 = new DrawingThread(drawingThreadPanel, rectangle, 1, 150);
-            thread2.start();
-        }
-    }
-
     private void clearComboBox() {
         comboBoxModel.removeAllElements();
         drawingPanel.repaint(); // Очищаем панель рисования
@@ -558,5 +628,150 @@ public class FigureViewer extends JFrame {
                 "Список фигур очищен",
                 "Информация",
                 JOptionPane.INFORMATION_MESSAGE);
+    }
+    
+    private void getFigureInfoFromServer() {
+        String figureName = figureNameField.getText().trim();
+        
+        if (figureName.isEmpty()) {
+            figureInfoArea.setText("❌ Ошибка: Введите имя фигуры!");
+            return;
+        }
+        
+        // Показываем индикатор загрузки
+        figureInfoArea.setText("⏳ Отправка запроса на сервер...\n");
+        figureInfoButton.setEnabled(false);
+
+        new Thread(() -> {
+            try {
+                // Формируем URL с параметром
+                String encodedName = URLEncoder.encode(figureName, StandardCharsets.UTF_8.toString());
+                String urlString = SERVER_URL + "?name=" + encodedName;
+                
+                // Создаем HTTP соединение
+                URL url = new URL(urlString);
+                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(5000);
+                conn.setReadTimeout(5000);
+                
+                // Читаем ответ
+                int responseCode = conn.getResponseCode();
+
+                System.out.println("Response Code: " + responseCode);
+                if (responseCode == 200) {
+                    BufferedReader in = new BufferedReader(
+                            new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8));
+
+                    StringBuilder response = new StringBuilder();
+                    String line;
+                    while ((line = in.readLine()) != null) {
+                        response.append(line);
+                    }
+                    in.close();
+
+                    // Обрабатываем JSON ответ
+                    String result = processJsonResponse(response.toString());
+
+                    // Обновляем GUI в потоке событий
+                    SwingUtilities.invokeLater(() -> {
+                        figureInfoArea.setText(result);
+                        figureInfoButton.setEnabled(true);
+                    });
+                }
+                else {
+                    SwingUtilities.invokeLater(() -> {
+                        figureInfoArea.setText("❌ Ошибка от сервера: " + responseCode);
+                        figureInfoButton.setEnabled(true);
+                    });
+                }
+                
+            } catch (Exception e) {
+                SwingUtilities.invokeLater(() -> {
+                    figureInfoArea.setText("❌ Ошибка подключения к серверу:\n" + 
+                                         e.getMessage() + "\n\n" +
+                                         "Убедитесь что:\n" +
+                                         "1. Jetty сервер запущен\n" +
+                                         "2. Сервер доступен на " + SERVER_URL);
+                    figureInfoButton.setEnabled(true);
+                });
+                e.printStackTrace();
+            }
+        }).start();
+    }
+    
+    private String processJsonResponse(String jsonString) {
+        try {
+            JSONObject json = new JSONObject(jsonString);
+            
+            // Проверяем успешность запроса
+            if (!json.getBoolean("success")) {
+                return "❌ " + json.getString("error");
+            }
+            
+            // Получаем данные фигуры
+            String type = json.getString("type");
+            String name = json.getString("name");
+            boolean active = json.getBoolean("active");
+            double area = json.getDouble("area");
+            double perimeter = json.getDouble("perimeter");
+            
+            // Создаем объект фигуры для получения дополнительной информации
+            Figure figure = null;
+            StringBuilder dimensions = new StringBuilder();
+            
+            try {
+                switch (type) {
+                    case "Circle":
+                        double radius = json.getDouble("radius");
+                        figure = new Circle(name, radius);
+                        dimensions.append(String.format("Радиус: %.2f\n", radius));
+                        break;
+                        
+                    case "Rectangle":
+                        double sideA = json.getDouble("A");
+                        double sideB = json.getDouble("B");
+                        figure = new Rectangle(name, sideA, sideB);
+                        dimensions.append(String.format("Ширина: %.2f\n", sideA));
+                        dimensions.append(String.format("Высота: %.2f\n", sideB));
+                        break;
+                        
+                    case "Triangle":
+                        double sideA_tri = json.getDouble("A");
+                        double sideB_tri = json.getDouble("B");
+                        double sideC_tri = json.getDouble("C");
+                        figure = new Triangle(name, sideA_tri, sideB_tri, sideC_tri);
+                        dimensions.append(String.format("Сторона A: %.2f\n", sideA_tri));
+                        dimensions.append(String.format("Сторона B: %.2f\n", sideB_tri));
+                        dimensions.append(String.format("Сторона C: %.2f\n", sideC_tri));
+                        break;
+                }
+                
+                figure.active = active;
+                
+            } catch (Exception e) {
+                return "❌ Ошибка создания объекта фигуры: " + e.getMessage();
+            }
+            
+            // Формируем красивый вывод
+            StringBuilder result = new StringBuilder();
+            result.append("✅ Фигура найдена!\n");
+            result.append("═══════════════════════════════\n\n");
+            result.append("📝 Информация о фигуре:\n\n");
+            result.append(String.format("   Класс:      %s\n", type));
+            result.append(String.format("   Имя:        %s\n", name));
+            result.append(String.format("   Активна:    %s\n\n", active ? "Да" : "Нет"));
+            result.append("📐 Размеры:\n\n");
+            result.append("   " + dimensions.toString().replace("\n", "\n   ").trim() + "\n\n");
+            result.append("📊 Характеристики:\n\n");
+            result.append(String.format("   Площадь:    %.2f\n", area));
+            result.append(String.format("   Периметр:   %.2f\n", perimeter));
+            result.append("\n═══════════════════════════════");
+            
+            return result.toString();
+            
+        } catch (Exception e) {
+            return "❌ Ошибка обработки ответа сервера:\n" + e.getMessage();
+        }
     }
 }

@@ -8,17 +8,20 @@ public class DrawingThread extends Thread{
     private DrawingPanel drawingPanel;
     private Figure _figure;
     private int count;
+    private double offset;
     private double yOffset;
     private volatile boolean running;
     private double speed = 2.0; // Скорость движения в пикселях за кадр
     private List<Integer> myFigureIndices; // Индексы фигур этого потока
 
-    public DrawingThread(DrawingPanel drawingPanel, Figure figure, int count, int yOffset) {
+    public DrawingThread(DrawingPanel drawingPanel, Figure figure, int count, int Offset, int yOffset, double speed) {
         this.drawingPanel = drawingPanel;
         _figure = figure;
         this.count = count;
         this.yOffset = yOffset;
+        this.offset = Offset;
         this.running = true;
+        this.speed = speed;
         this.myFigureIndices = new ArrayList<>();
     }
 
@@ -35,7 +38,7 @@ public class DrawingThread extends Thread{
             
             for (int i = 0; i < count; i++) {
                 // Расставляем фигуры с интервалом по горизонтали
-                double startX = i * (yOffset + _figure.getBoundingWidth());
+                double startX = i * (offset + _figure.getBoundingWidth());
                 int figureIndex = drawingPanel.addFigureAndGetIndex(_figure, startX, yOffset);
                 myFigureIndices.add(figureIndex);
             }

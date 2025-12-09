@@ -9,6 +9,7 @@ import org.example.src.FigureViewer;
 
 import javax.swing.*;
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.PrintWriter;
@@ -44,12 +45,17 @@ public class Main {
         var newFigures = Load();
         newFigures.forEach(System.out::println);
 
+        System.out.println("\nSave to Database");
         try (Connection conn = DriverManager.getConnection("jdbc:sqlite:figures.db")) {
             CreateTable(conn);
+            SaveToDatabase(conn, figures);
+            System.out.println("Figures saved to database successfully!");
         } catch (SQLException e) {
-            e.printStackTrace();;
+            System.err.println("Database error: " + e.getMessage());
+            e.printStackTrace();
         }
 
+        // Запуск desktop приложения
         SwingUtilities.invokeLater(() -> {
             try {
                 UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
@@ -60,6 +66,39 @@ public class Main {
             FigureViewer viewer = new FigureViewer();
             viewer.setVisible(true);
         });
+    }
+
+    private static String findWebappDirectory() {
+        // Пытаемся найти webapp директорию
+        String userDir = System.getProperty("user.dir");
+        String[] possiblePaths = {
+            userDir + File.separator + "src" + File.separator + "main" + File.separator + "webapp",
+            "src" + File.separator + "main" + File.separator + "webapp",
+            userDir + File.separator + "target" + File.separator + "MavenOOP-1.0-SNAPSHOT",
+            "target" + File.separator + "MavenOOP-1.0-SNAPSHOT"
+        };
+        
+        for (String path : possiblePaths) {
+            File webappDir = new File(path);
+            if (webappDir.exists() && webappDir.isDirectory()) {
+                String absolutePath = webappDir.getAbsolutePath();
+                System.out.println("Найдена webapp директория: " + absolutePath);
+                
+                // Проверяем наличие необходимых файлов
+                File indexJsp = new File(webappDir, "index.jsp");
+                File figuresJsp = new File(webappDir, "figures.jsp");
+                if (indexJsp.exists() || figuresJsp.exists()) {
+                    System.out.println("Найдены JSP файлы в директории");
+                }
+                
+                return absolutePath;
+            }
+        }
+        
+        // Если не найдено, используем путь относительно текущей директории
+        String defaultPath = userDir + File.separator + "src" + File.separator + "main" + File.separator + "webapp";
+        System.out.println("Используется путь по умолчанию: " + defaultPath);
+        return defaultPath;
     }
 
     private static void CreateTable(Connection conn) throws SQLException {
@@ -77,6 +116,19 @@ public class Main {
         """;
         try (Statement stmt = conn.createStatement()) {
             stmt.execute(sql);
+            
+            // Очищаем таблицу перед заполнением
+            stmt.execute("DELETE FROM figures");
+        }
+    }
+
+    private static void SaveToDatabase(Connection conn, List<Figure> figures) throws SQLException {
+        for (Figure figure : figures) {
+            try {
+                figure.serializeToDataBase(conn);
+            } catch (SQLException e) {
+                System.err.println("Error saving figure " + figure.getName() + ": " + e.getMessage());
+            }
         }
     }
 
